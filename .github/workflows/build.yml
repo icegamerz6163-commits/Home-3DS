@@ -1,0 +1,23 @@
+name: Build Home 3DS
+
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Homebrew
+        run: make
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Home-3DS-Build
+          path: |
+            *.3dsx
+            *.cia
