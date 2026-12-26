@@ -148,11 +148,11 @@ jobs:
               WaitSynchronization1: 36
               WaitSynchronizationN: 37
             IoAccessControl:
-              - FsAccess:
-                  - DirectSdmc
-                  - DirectSdmcWrite
-                  - CategoryFileSystemTool
-                  - CategorySystemApplication
+              FileSystemAccess:
+                - DirectSdmc
+                - DirectSdmcWrite
+                - CategoryFileSystemTool
+                - CategorySystemApplication
             ServiceAccessControl:
               - APT:U
               - cfg:u
