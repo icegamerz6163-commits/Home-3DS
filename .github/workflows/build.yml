@@ -13,8 +13,29 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Build Homebrew (.3dsx and .smdh)
+        run: make
+
+      - name: Upload compiled outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Home-3DS-Compiled
+          path: |
+            Home3DS.3dsx
+            Home3DS.elf
+            Home3DS.smdh
+
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download compiled outputs
+        uses: actions/download-artifact@v4
+        with:
+          name: Home-3DS-Compiled
+
       - name: Install curl, unzip, and jq
-        run: apt-get update && apt-get install -y curl unzip jq
+        run: sudo apt-get update && sudo apt-get install -y curl unzip jq
 
       - name: Download bannertool and makerom
         run: |
@@ -29,25 +50,11 @@ jobs:
           if [ -n "$MR_URL" ]; then
             curl -fSL "$MR_URL" -o /tmp/3ds-tools/mr.zip && unzip -oq /tmp/3ds-tools/mr.zip -d /tmp/3ds-tools/mr
           fi
-          find /tmp/3ds-tools -type f \( -name "bannertool" -o -name "makerom" \) -exec chmod +x {} \; -exec cp {} /usr/local/bin/ \;
-
-      - name: Build Homebrew (.3dsx and .smdh)
-        run: make
+          find /tmp/3ds-tools -type f \( -name "bannertool" -o -name "makerom" \) -exec chmod +x {} \; -exec sudo cp {} /usr/local/bin/ \;
 
       - name: Package .cia
         run: |
-          if command -v makerom >/dev/null 2>&1; then
-            if command -v bannertool >/dev/null 2>&1; then
-              bannertool makebanner -i "$DEVKITPRO/libctru/default_icon.png" -a "$DEVKITPRO/libctru/default_icon.png" -o Home3DS.bnr || true
-            fi
-            if [ -f Home3DS.bnr ]; then
-              makerom -f cia -o Home3DS.cia -target t -exefslogo -elf Home3DS.elf -icon Home3DS.smdh -banner Home3DS.bnr
-            else
-              makerom -f cia -o Home3DS.cia -target t -exefslogo -elf Home3DS.elf -icon Home3DS.smdh
-            fi
-          else
-            echo "makerom was not found; skipping .cia"
-          fi
+          makerom -f cia -o Home3DS.cia -target t -exefslogo -elf Home3DS.elf -icon Home3DS.smdh
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
