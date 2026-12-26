@@ -1,86 +1,58 @@
-ifeq ($(strip $(DEVKITARM)),)
-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>devkitARM")
-endif
+name: Build Home 3DS
 
-TOPDIR ?= $(CURDIR)
-include $(DEVKITARM)/3ds_rules
+on:
+  push:
+  workflow_dispatch:
 
-TARGET		:=	Home3DS
-BUILD		:=	build
-SOURCES		:=	source
-DATA		:=	data
-INCLUDES	:=	include
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-ARCH		:=	-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+      - name: Install curl, unzip, and jq
+        run: apt-get update && apt-get install -y curl unzip jq
 
-CFLAGS		:=	-g -Wall -O2 -mword-relocations \
-				-ffunction-sections \
-				$(ARCH)
+      - name: Download bannertool and makerom
+        run: |
+          mkdir -p /tmp/3ds-tools
+          BT_URL=$(curl -sL https://api.github.com/repos/Steveice10/bannertool/releases/latest | jq -r '.assets[] | select(.name | test("linux|zip"; "i")) | .browser_download_url' | head -n 1)
+          MR_URL=$(curl -sL https://api.github.com/repos/3DSGuy/Project_CTR/releases/latest | jq -r '.assets[] | select(.name | test("makerom.*ubuntu.*\\.zip$"; "i")) | .browser_download_url' | head -n 1)
+          echo "BT_URL=$BT_URL"
+          echo "MR_URL=$MR_URL"
+          if [ -n "$BT_URL" ]; then
+            curl -fSL "$BT_URL" -o /tmp/3ds-tools/bt.zip && unzip -oq /tmp/3ds-tools/bt.zip -d /tmp/3ds-tools/bt
+          fi
+          if [ -n "$MR_URL" ]; then
+            curl -fSL "$MR_URL" -o /tmp/3ds-tools/mr.zip && unzip -oq /tmp/3ds-tools/mr.zip -d /tmp/3ds-tools/mr
+          fi
+          find /tmp/3ds-tools -type f \( -name "bannertool" -o -name "makerom" \) -exec chmod +x {} \; -exec cp {} /usr/local/bin/ \;
 
-CFLAGS		+=	$(INCLUDE) -D__3DS__
+      - name: Build Homebrew (.3dsx and .smdh)
+        run: make
 
-CXXFLAGS	:=	$(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
+      - name: Package .cia
+        run: |
+          if command -v makerom >/dev/null 2>&1; then
+            if command -v bannertool >/dev/null 2>&1; then
+              bannertool makebanner -i "$DEVKITPRO/libctru/default_icon.png" -a "$DEVKITPRO/libctru/default_icon.png" -o Home3DS.bnr || true
+            fi
+            if [ -f Home3DS.bnr ]; then
+              makerom -f cia -o Home3DS.cia -target t -exefslogo -elf Home3DS.elf -icon Home3DS.smdh -banner Home3DS.bnr
+            else
+              makerom -f cia -o Home3DS.cia -target t -exefslogo -elf Home3DS.elf -icon Home3DS.smdh
+            fi
+          else
+            echo "makerom was not found; skipping .cia"
+          fi
 
-ASFLAGS		:=	-g $(ARCH)
-LDFLAGS		=	-specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
-
-LIBS		:=	-lctru -lm
-
-LIBDIRS		:=	$(CTRULIB)
-
-ifneq ($(BUILD),$(notdir $(CURDIR)))
-
-export OUTPUT	:=	$(CURDIR)/$(TARGET)
-export TOPDIR	:=	$(CURDIR)
-
-export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
-				$(foreach dir,$(DATA),$(CURDIR)/$(dir))
-
-export DEPSDIR	:=	$(CURDIR)/$(BUILD)
-
-CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
-CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
-SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
-
-export LD	:=	$(CC)
-
-export OFILES_SOURCES := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
-export OFILES := $(OFILES_SOURCES)
-
-export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
-				$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
-				-I$(CURDIR)/$(BUILD)
-
-export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
-
-export _3DSXDEPS	:=	$(OUTPUT).smdh
-
-.PHONY: $(BUILD) clean all
-
-all: $(BUILD)
-
-$(BUILD):
-	@mkdir -p $@
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
-
-clean:
-	@echo clean ...
-	@rm -fr $(BUILD) $(TARGET).3dsx $(TARGET).smdh $(TARGET).elf
-
-else
-
-DEPENDS	:=	$(OFILES:.o=.d)
-
-$(OUTPUT).3dsx	:	$(OUTPUT).elf $(_3DSXDEPS)
-
-$(OUTPUT).elf	:	$(OFILES)
-
-$(OFILES_SOURCES) : $(HFILES)
-
-$(OUTPUT).smdh	:	$(OUTPUT).elf
-	@echo building $(notdir $@)
-	@$(call smdhtool,Home 3DS,Console utility & StreetPass LED tester,Home 3DS Team,$(DEVKITPRO)/libctru/default_icon.png,$@)
-
--include $(DEPENDS)
-
-endif
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Home-3DS-Build
+          path: |
+            Home3DS.3dsx
+            Home3DS.cia
