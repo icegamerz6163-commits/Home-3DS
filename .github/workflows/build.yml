@@ -147,12 +147,11 @@ jobs:
               UnmapMemoryBlock: 32
               WaitSynchronization1: 36
               WaitSynchronizationN: 37
-            IoAccessControl:
-              FileSystemAccess:
-                - DirectSdmc
-                - DirectSdmcWrite
-                - CategoryFileSystemTool
-                - CategorySystemApplication
+            FileSystemAccess:
+              - DirectSdmc
+              - DirectSdmcWrite
+              - CategoryFileSystemTool
+              - CategorySystemApplication
             ServiceAccessControl:
               - APT:U
               - cfg:u
@@ -181,3 +180,4 @@ jobs:
           path: |
             Home3DS.3dsx
             Home3DS.cia
+
